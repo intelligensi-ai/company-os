@@ -1,0 +1,12 @@
+.DS_Store
+
+# Runtime state and generated secrets
+.env
+infrastructure/docker/.env
+data/
+backups/
+
+# Local editor state
+.idea/
+.vscode/
+

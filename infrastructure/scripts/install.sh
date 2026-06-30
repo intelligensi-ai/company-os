@@ -1,0 +1,209 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+
+APP_NAME="Intelligensi.OS"
+DOMAIN="${DOMAIN:-plane.intelligensi.ai}"
+ADMIN_EMAIL="${ADMIN_EMAIL:-develop@intelligensi.ai}"
+INSTALL_DIR="${INSTALL_DIR:-/opt/intelligensi-os}"
+REPO_URL="${REPO_URL:-https://github.com/intelligensi-ai/intelligensi-os.git}"
+DATA_DIR="${DATA_DIR:-${INSTALL_DIR}/data}"
+COMPOSE_DIR="${INSTALL_DIR}/infrastructure/docker"
+ENV_FILE="${COMPOSE_DIR}/.env"
+
+log() {
+  printf '[%s] %s\n' "$APP_NAME" "$*"
+}
+
+require_root() {
+  if [ "${EUID}" -ne 0 ]; then
+    echo "Run this installer with sudo." >&2
+    exit 1
+  fi
+}
+
+random_hex() {
+  openssl rand -hex "${1:-32}"
+}
+
+replace_or_add() {
+  local key="$1"
+  local value="$2"
+  local file="$3"
+  if grep -q "^${key}=" "$file"; then
+    sed -i "s|^${key}=.*|${key}=${value}|" "$file"
+  else
+    printf '%s=%s\n' "$key" "$value" >> "$file"
+  fi
+}
+
+install_packages() {
+  log "Updating Ubuntu and installing packages"
+  apt-get update
+  DEBIAN_FRONTEND=noninteractive apt-get upgrade -y
+  DEBIAN_FRONTEND=noninteractive apt-get install -y ca-certificates curl gnupg git nginx certbot python3-certbot-nginx openssl tar gzip
+
+  if ! command -v docker >/dev/null 2>&1; then
+    install -m 0755 -d /etc/apt/keyrings
+    rm -f /etc/apt/keyrings/docker.gpg
+    curl -fsSL https://download.docker.com/linux/ubuntu/gpg | gpg --dearmor -o /etc/apt/keyrings/docker.gpg
+    chmod a+r /etc/apt/keyrings/docker.gpg
+    . /etc/os-release
+    echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.gpg] https://download.docker.com/linux/ubuntu ${VERSION_CODENAME} stable" > /etc/apt/sources.list.d/docker.list
+    apt-get update
+    DEBIAN_FRONTEND=noninteractive apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+  fi
+
+  systemctl enable --now docker
+  systemctl enable --now nginx
+}
+
+sync_repository() {
+  log "Preparing repository at ${INSTALL_DIR}"
+  if [ "$(pwd)" != "${INSTALL_DIR}" ]; then
+    if [ -d "${INSTALL_DIR}/.git" ]; then
+      git -C "${INSTALL_DIR}" pull --ff-only
+    else
+      rm -rf "${INSTALL_DIR}"
+      git clone "${REPO_URL}" "${INSTALL_DIR}"
+    fi
+  fi
+}
+
+create_environment() {
+  log "Creating environment and secrets"
+  mkdir -p "${DATA_DIR}" "${INSTALL_DIR}/backups" /var/www/certbot
+  local env_created=0
+  if [ ! -f "${ENV_FILE}" ]; then
+    cp "${COMPOSE_DIR}/.env.example" "${ENV_FILE}"
+    env_created=1
+  fi
+  chmod 0600 "${ENV_FILE}"
+
+  replace_or_add APP_DOMAIN "${DOMAIN}" "${ENV_FILE}"
+  replace_or_add DOMAIN_NAME "${DOMAIN}" "${ENV_FILE}"
+  replace_or_add WEB_URL "https://${DOMAIN}" "${ENV_FILE}"
+  replace_or_add CORS_ALLOWED_ORIGINS "https://${DOMAIN}" "${ENV_FILE}"
+  replace_or_add DATA_DIR "${DATA_DIR}" "${ENV_FILE}"
+  replace_or_add CERT_EMAIL "${ADMIN_EMAIL}" "${ENV_FILE}"
+
+  if [ "${env_created}" -eq 1 ]; then
+    local postgres_password rabbitmq_password minio_access_key minio_secret_key secret_key live_secret
+    postgres_password="$(random_hex 24)"
+    rabbitmq_password="$(random_hex 24)"
+    minio_access_key="intelligensi$(random_hex 12)"
+    minio_secret_key="$(random_hex 32)"
+    secret_key="$(random_hex 50)"
+    live_secret="$(random_hex 32)"
+
+    replace_or_add POSTGRES_PASSWORD "${postgres_password}" "${ENV_FILE}"
+    replace_or_add RABBITMQ_PASSWORD "${rabbitmq_password}" "${ENV_FILE}"
+    replace_or_add AWS_ACCESS_KEY_ID "${minio_access_key}" "${ENV_FILE}"
+    replace_or_add AWS_SECRET_ACCESS_KEY "${minio_secret_key}" "${ENV_FILE}"
+    replace_or_add SECRET_KEY "${secret_key}" "${ENV_FILE}"
+    replace_or_add LIVE_SERVER_SECRET_KEY "${live_secret}" "${ENV_FILE}"
+    replace_or_add DATABASE_URL "postgresql://plane:${postgres_password}@postgres:5432/plane" "${ENV_FILE}"
+    replace_or_add AMQP_URL "amqp://plane:${rabbitmq_password}@rabbitmq:5672/plane" "${ENV_FILE}"
+  fi
+}
+
+start_plane() {
+  log "Starting Plane services"
+  docker compose --env-file "${ENV_FILE}" -f "${COMPOSE_DIR}/docker-compose.yml" pull
+  docker compose --env-file "${ENV_FILE}" -f "${COMPOSE_DIR}/docker-compose.yml" up -d
+}
+
+configure_nginx() {
+  log "Configuring bootstrap Nginx reverse proxy"
+  local temp_conf="/etc/nginx/sites-available/intelligensi-os"
+  local plane_host_port
+  plane_host_port="$(grep '^PLANE_HOST_PORT=' "${ENV_FILE}" | cut -d= -f2)"
+
+  cat > "${temp_conf}" <<NGINX
+server {
+    listen 80;
+    listen [::]:80;
+    server_name ${DOMAIN};
+
+    location /.well-known/acme-challenge/ {
+        root /var/www/certbot;
+    }
+
+    location / {
+        proxy_pass http://127.0.0.1:${plane_host_port};
+        proxy_http_version 1.1;
+        proxy_set_header Host \$host;
+        proxy_set_header X-Real-IP \$remote_addr;
+        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto http;
+        proxy_set_header Upgrade \$http_upgrade;
+        proxy_set_header Connection "upgrade";
+    }
+}
+NGINX
+
+  ln -sf "${temp_conf}" /etc/nginx/sites-enabled/intelligensi-os
+  rm -f /etc/nginx/sites-enabled/default
+  nginx -t
+  systemctl reload nginx
+}
+
+enable_https() {
+  log "Requesting Let's Encrypt certificate for ${DOMAIN}"
+  if certbot certificates 2>/dev/null | grep -q "Certificate Name: ${DOMAIN}"; then
+    certbot renew --quiet
+  else
+    certbot --nginx -d "${DOMAIN}" --non-interactive --agree-tos -m "${ADMIN_EMAIL}" --redirect
+  fi
+}
+
+install_final_nginx() {
+  log "Installing final HTTPS Nginx reverse proxy"
+  local temp_conf="/etc/nginx/sites-available/intelligensi-os"
+  local plane_host_port
+  plane_host_port="$(grep '^PLANE_HOST_PORT=' "${ENV_FILE}" | cut -d= -f2)"
+
+  sed \
+    -e "s|__DOMAIN__|${DOMAIN}|g" \
+    -e "s|__PLANE_HOST_PORT__|${plane_host_port}|g" \
+    "${INSTALL_DIR}/infrastructure/nginx/intelligensi-os.conf.template" > "${temp_conf}"
+
+  nginx -t
+  systemctl reload nginx
+}
+
+install_backup_cron() {
+  log "Installing automatic daily backup cron"
+  cat > /etc/cron.d/intelligensi-os-backup <<CRON
+SHELL=/bin/bash
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+30 2 * * * root ${INSTALL_DIR}/infrastructure/scripts/backup.sh >> /var/log/intelligensi-os-backup.log 2>&1
+CRON
+  chmod 0644 /etc/cron.d/intelligensi-os-backup
+}
+
+verify_health() {
+  log "Verifying health"
+  sleep 10
+  docker compose --env-file "${ENV_FILE}" -f "${COMPOSE_DIR}/docker-compose.yml" ps
+  curl -fsSIL "https://${DOMAIN}" >/dev/null
+}
+
+main() {
+  require_root
+  install_packages
+  sync_repository
+  create_environment
+  start_plane
+  configure_nginx
+  enable_https
+  install_final_nginx
+  install_backup_cron
+  verify_health
+
+  log "Deployment complete"
+  printf '\nFirst login URL: https://%s\n' "${DOMAIN}"
+  printf 'Administrator setup: open the URL and create the first Plane workspace/admin account.\n'
+  printf 'Repository path: %s\n' "${INSTALL_DIR}"
+}
+
+main "$@"
