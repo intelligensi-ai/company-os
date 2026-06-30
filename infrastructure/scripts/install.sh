@@ -71,7 +71,13 @@ sync_repository() {
 
 create_environment() {
   log "Creating environment and secrets"
-  mkdir -p "${DATA_DIR}" "${INSTALL_DIR}/backups" /var/www/certbot
+  mkdir -p \
+    "${DATA_DIR}" \
+    "${DATA_DIR}/plane/logs/access" \
+    "${DATA_DIR}/plane/logs/error" \
+    "${DATA_DIR}/plane/data" \
+    "${INSTALL_DIR}/backups" \
+    /var/www/certbot
   local env_created=0
   if [ ! -f "${ENV_FILE}" ]; then
     cp "${COMPOSE_DIR}/.env.example" "${ENV_FILE}"
