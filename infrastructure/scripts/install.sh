@@ -87,6 +87,7 @@ create_environment() {
 
   replace_or_add APP_DOMAIN "${DOMAIN}" "${ENV_FILE}"
   replace_or_add DOMAIN_NAME "${DOMAIN}" "${ENV_FILE}"
+  replace_or_add APP_PROTOCOL "https" "${ENV_FILE}"
   replace_or_add WEB_URL "https://${DOMAIN}" "${ENV_FILE}"
   replace_or_add CORS_ALLOWED_ORIGINS "https://${DOMAIN}" "${ENV_FILE}"
   replace_or_add DATA_DIR "${DATA_DIR}" "${ENV_FILE}"
