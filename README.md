@@ -62,7 +62,7 @@ cd /opt/intelligensi-os
 sudo infrastructure/scripts/update.sh
 ```
 
-Set `PLANE_IMAGE_TAG` in `infrastructure/docker/.env` to pin a specific Plane release. `latest` tracks the current Plane Community AIO image and is convenient, but pinning is safer for production.
+Set `PLANE_IMAGE_TAG` in `infrastructure/docker/.env` to pin a specific Plane release. The default is `stable`; pinning to a version such as `v1.3.1` is safer once production is live.
 
 ## Backing Up
 
@@ -153,4 +153,3 @@ Common issues:
 - The public hostname is `plane.intelligensi.ai`.
 - DNS is managed in Cloudflare.
 - The initial admin account is created through Plane's first-run onboarding flow.
-

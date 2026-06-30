@@ -5,8 +5,8 @@
 infrastructure/docker/.env
 data/
 backups/
+scripts/intelligensi-os/
 
 # Local editor state
 .idea/
 .vscode/
-
