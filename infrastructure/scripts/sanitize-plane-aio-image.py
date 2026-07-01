@@ -2,7 +2,6 @@
 import hashlib
 import json
 import os
-import shutil
 import subprocess
 import sys
 import tarfile
@@ -79,14 +78,16 @@ def main():
 
         repack_directory(extracted_dir, sanitized_tar)
         run(["docker", "image", "load", "-i", sanitized_tar])
+        run(["docker", "image", "tag", source_image, target_image])
 
     inspect = subprocess.check_output(
         ["docker", "image", "inspect", target_image, "--format", "{{json .Config.Volumes}}"],
         text=True,
     ).strip()
+    if inspect != "null":
+        raise RuntimeError(f"Expected sanitized image volumes to be null, got {inspect}")
     print(f"Sanitized {target_image}; Config.Volumes={inspect}")
 
 
 if __name__ == "__main__":
     sys.exit(main())
-
