@@ -12,6 +12,14 @@ def run(command):
     subprocess.run(command, check=True)
 
 
+def output(command):
+    return subprocess.check_output(command, text=True).strip()
+
+
+def image_volumes(image):
+    return output(["docker", "image", "inspect", image, "--format", "{{json .Config.Volumes}}"])
+
+
 def repack_directory(source_dir, output_tar):
     with tarfile.open(output_tar, "w") as tar:
         for name in sorted(os.listdir(source_dir)):
@@ -52,7 +60,8 @@ def main():
         with open(old_config_path, "r", encoding="utf-8") as config_file:
             config = json.load(config_file)
 
-        for section in ("config", "container_config"):
+        config.pop("Volumes", None)
+        for section in ("config", "container_config", "Config", "ContainerConfig"):
             if isinstance(config.get(section), dict):
                 config[section].pop("Volumes", None)
 
@@ -78,13 +87,40 @@ def main():
             os.remove(repositories_path)
 
         repack_directory(extracted_dir, sanitized_tar)
-        run(["docker", "image", "load", "-i", sanitized_tar])
-        run(["docker", "image", "tag", f"sha256:{new_config_digest}", target_image])
+        load_output = output(["docker", "image", "load", "-i", sanitized_tar])
+        print(load_output)
 
-    inspect = subprocess.check_output(
-        ["docker", "image", "inspect", target_image, "--format", "{{json .Config.Volumes}}"],
-        text=True,
-    ).strip()
+        loaded_ref = None
+        for line in load_output.splitlines():
+            if line.startswith("Loaded image ID: "):
+                loaded_ref = line.removeprefix("Loaded image ID: ").strip()
+            elif line.startswith("Loaded image: "):
+                loaded_ref = line.removeprefix("Loaded image: ").strip()
+
+        tag_source = None
+        if loaded_ref:
+            try:
+                if image_volumes(loaded_ref) == "null":
+                    tag_source = loaded_ref
+            except subprocess.CalledProcessError:
+                pass
+
+        if not tag_source:
+            try:
+                if image_volumes(source_image) == "null":
+                    tag_source = source_image
+            except subprocess.CalledProcessError:
+                pass
+
+        if not tag_source:
+            raise RuntimeError(
+                "Docker loaded the sanitized archive, but no image with null Config.Volumes "
+                f"could be identified. docker load output: {load_output}"
+            )
+
+        run(["docker", "image", "tag", tag_source, target_image])
+
+    inspect = image_volumes(target_image)
     if inspect != "null":
         raise RuntimeError(f"Expected sanitized image volumes to be null, got {inspect}")
     print(f"Sanitized {target_image}; Config.Volumes={inspect}")
