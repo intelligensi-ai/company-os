@@ -91,6 +91,8 @@ create_environment() {
   replace_or_add WEB_URL "https://${DOMAIN}" "${ENV_FILE}"
   replace_or_add CORS_ALLOWED_ORIGINS "https://${DOMAIN}" "${ENV_FILE}"
   replace_or_add AWS_S3_ENDPOINT_URL "https://${DOMAIN}" "${ENV_FILE}"
+  replace_or_add PLANE_IMAGE_SOURCE "makeplane/plane-aio-community" "${ENV_FILE}"
+  replace_or_add PLANE_IMAGE_LOCAL "intelligensi-os/plane-aio-community" "${ENV_FILE}"
   replace_or_add DATA_DIR "${DATA_DIR}" "${ENV_FILE}"
   replace_or_add CERT_EMAIL "${ADMIN_EMAIL}" "${ENV_FILE}"
 
@@ -116,7 +118,17 @@ create_environment() {
 
 start_plane() {
   log "Starting Plane services"
-  docker compose --env-file "${ENV_FILE}" -f "${COMPOSE_DIR}/docker-compose.yml" pull
+  local plane_image_tag plane_image_source plane_image_local
+  plane_image_tag="$(grep '^PLANE_IMAGE_TAG=' "${ENV_FILE}" | cut -d= -f2)"
+  plane_image_source="$(grep '^PLANE_IMAGE_SOURCE=' "${ENV_FILE}" | cut -d= -f2)"
+  plane_image_local="$(grep '^PLANE_IMAGE_LOCAL=' "${ENV_FILE}" | cut -d= -f2)"
+
+  docker pull "${plane_image_source}:${plane_image_tag}"
+  python3 "${INSTALL_DIR}/infrastructure/scripts/sanitize-plane-aio-image.py" \
+    "${plane_image_source}:${plane_image_tag}" \
+    "${plane_image_local}:${plane_image_tag}"
+
+  docker compose --env-file "${ENV_FILE}" -f "${COMPOSE_DIR}/docker-compose.yml" pull postgres valkey rabbitmq minio minio-init
   docker compose --env-file "${ENV_FILE}" -f "${COMPOSE_DIR}/docker-compose.yml" up -d
 }
 

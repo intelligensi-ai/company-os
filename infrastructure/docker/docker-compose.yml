@@ -1,6 +1,6 @@
 services:
   plane:
-    image: makeplane/plane-aio-community:${PLANE_IMAGE_TAG:-stable}
+    image: ${PLANE_IMAGE_LOCAL:-intelligensi-os/plane-aio-community}:${PLANE_IMAGE_TAG:-stable}
     container_name: intelligensi-os-plane
     restart: unless-stopped
     depends_on:
