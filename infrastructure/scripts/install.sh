@@ -90,6 +90,7 @@ create_environment() {
   replace_or_add APP_PROTOCOL "https" "${ENV_FILE}"
   replace_or_add WEB_URL "https://${DOMAIN}" "${ENV_FILE}"
   replace_or_add CORS_ALLOWED_ORIGINS "https://${DOMAIN}" "${ENV_FILE}"
+  replace_or_add AWS_S3_ENDPOINT_URL "https://${DOMAIN}" "${ENV_FILE}"
   replace_or_add DATA_DIR "${DATA_DIR}" "${ENV_FILE}"
   replace_or_add CERT_EMAIL "${ADMIN_EMAIL}" "${ENV_FILE}"
 

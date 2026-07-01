@@ -2,12 +2,6 @@ services:
   plane:
     image: makeplane/plane-aio-community:${PLANE_IMAGE_TAG:-stable}
     container_name: intelligensi-os-plane
-    entrypoint:
-      - /bin/bash
-      - -ec
-      - |
-        sed -i 's/update_env_value "USE_MINIO" "0"/update_env_value "USE_MINIO" "1"/' /app/start.sh
-        exec /app/start.sh
     restart: unless-stopped
     depends_on:
       postgres:
