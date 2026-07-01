@@ -57,7 +57,8 @@ def main():
                 config[section].pop("Volumes", None)
 
         config_bytes = json.dumps(config, separators=(",", ":"), sort_keys=True).encode("utf-8")
-        new_config_name = hashlib.sha256(config_bytes).hexdigest() + ".json"
+        new_config_digest = hashlib.sha256(config_bytes).hexdigest()
+        new_config_name = new_config_digest + ".json"
         new_config_path = os.path.join(extracted_dir, new_config_name)
 
         with open(new_config_path, "wb") as config_file:
@@ -78,7 +79,7 @@ def main():
 
         repack_directory(extracted_dir, sanitized_tar)
         run(["docker", "image", "load", "-i", sanitized_tar])
-        run(["docker", "image", "tag", source_image, target_image])
+        run(["docker", "image", "tag", f"sha256:{new_config_digest}", target_image])
 
     inspect = subprocess.check_output(
         ["docker", "image", "inspect", target_image, "--format", "{{json .Config.Volumes}}"],
