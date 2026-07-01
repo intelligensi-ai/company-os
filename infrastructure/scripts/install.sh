@@ -166,12 +166,14 @@ enable_https() {
 install_final_nginx() {
   log "Installing final HTTPS Nginx reverse proxy"
   local temp_conf="/etc/nginx/sites-available/intelligensi-os"
-  local plane_host_port
+  local plane_host_port s3_bucket_name
   plane_host_port="$(grep '^PLANE_HOST_PORT=' "${ENV_FILE}" | cut -d= -f2)"
+  s3_bucket_name="$(grep '^AWS_S3_BUCKET_NAME=' "${ENV_FILE}" | cut -d= -f2)"
 
   sed \
     -e "s|__DOMAIN__|${DOMAIN}|g" \
     -e "s|__PLANE_HOST_PORT__|${plane_host_port}|g" \
+    -e "s|__S3_BUCKET_NAME__|${s3_bucket_name}|g" \
     "${INSTALL_DIR}/infrastructure/nginx/intelligensi-os.conf.template" > "${temp_conf}"
 
   nginx -t
