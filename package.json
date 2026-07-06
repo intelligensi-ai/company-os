@@ -1,0 +1,23 @@
+{
+  "name": "intelligensi-os",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build:plane-importer": "tsc -p tsconfig.json",
+    "import:plane": "npm run build:plane-importer --silent && node dist/tools/plane-csv-importer/src/import-plane-csv.js",
+    "plane-importer:ui": "npm run build:plane-importer --silent && node dist/tools/plane-csv-importer/src/server.js"
+  },
+  "dependencies": {
+    "csv-parse": "^5.6.0",
+    "dotenv": "^16.4.7",
+    "express": "^5.2.1",
+    "multer": "^2.2.0"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.6",
+    "@types/multer": "^2.2.0",
+    "@types/node": "^22.10.2",
+    "typescript": "^5.7.2"
+  }
+}

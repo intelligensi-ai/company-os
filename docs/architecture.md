@@ -25,7 +25,7 @@ This keeps the Plane runtime close to official recommendations while making back
 
 ### Host Reverse Proxy
 
-Nginx runs on the VM host and terminates public HTTPS. It forwards traffic to the Plane container on `127.0.0.1:8080`.
+Nginx runs on the VM host and terminates public HTTPS. It forwards `plane.intelligensi.ai` traffic to the Plane container on `127.0.0.1:8080` and `uploads.intelligensi.ai` traffic to the MinIO S3 API on `127.0.0.1:9000`.
 
 This separates public TLS, Certbot, and Cloudflare concerns from the application stack.
 
@@ -64,6 +64,13 @@ User
   -> 127.0.0.1:8080
   -> Plane AIO container
   -> Postgres / Valkey / RabbitMQ / MinIO
+
+Browser uploads
+  -> uploads.intelligensi.ai
+  -> GCE VM :443
+  -> Nginx + Let's Encrypt
+  -> 127.0.0.1:9000
+  -> MinIO S3 API
 ```
 
 ## Cost Controls
@@ -72,4 +79,3 @@ User
 - Use persistent disk snapshots or local backup archives plus optional GCS upload.
 - Avoid managed databases until usage justifies the cost.
 - Avoid Kubernetes and additional load balancers.
-

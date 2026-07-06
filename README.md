@@ -14,7 +14,7 @@ The first production deployment is intentionally small:
 - Separate Postgres, Valkey, RabbitMQ, and MinIO containers with persistent host-mounted data.
 - Host Nginx for the public reverse proxy.
 - Let's Encrypt certificates via Certbot.
-- Cloudflare DNS for `plane.intelligensi.ai`.
+- Cloudflare DNS for `plane.intelligensi.ai` and `uploads.intelligensi.ai`.
 - Local compressed backups, with optional upload to Google Cloud Storage.
 
 This avoids Kubernetes, GKE, Cloud Run, and Terraform for v1. A single VM is cheaper and easier to operate while still leaving clean boundaries for future agents.
@@ -50,6 +50,12 @@ sudo ./install.sh
 Before running the installer, create a Cloudflare DNS `A` record:
 
 - Name: `plane`
+- Target: the VM external IP
+- Proxy mode: DNS only during certificate issuance
+
+Also create a second `A` record:
+
+- Name: `uploads`
 - Target: the VM external IP
 - Proxy mode: DNS only during certificate issuance
 
@@ -98,6 +104,67 @@ sudo infrastructure/scripts/restore.sh /opt/intelligensi-os/backups/intelligensi
 
 Restore stops the stack, restores data and configuration, starts the stack, and runs a health check.
 
+## CSV Issue Import
+
+Plane Community Edition does not expose the CSV import UI in this deployment, so this repo includes a local importer that creates issues through the Plane API.
+
+Install dependencies:
+
+```bash
+npm install
+```
+
+Start the drag-and-drop UI:
+
+```bash
+npm run plane-importer:ui
+```
+
+Open:
+
+```text
+http://127.0.0.1:4177
+```
+
+The UI reads `PLANE_API_TOKEN` server-side and supports dry run, API check, import, undo preview, and confirmed undo.
+It also loads available Plane projects into a dropdown for the selected workspace while keeping the project field editable for manual UUID entry.
+
+Dry run:
+
+```bash
+PLANE_BASE_URL=https://plane.intelligensi.ai \
+PLANE_API_TOKEN=your_token_here \
+PLANE_WORKSPACE_SLUG=intelligensi-ai \
+PLANE_PROJECT_ID=deploy-studio \
+npm run import:plane -- ./deploy_studio_plane_import.csv --dry-run
+```
+
+Read-only API check:
+
+```bash
+npm run import:plane -- ./deploy_studio_plane_import.csv --check
+```
+
+Real import:
+
+```bash
+npm run import:plane -- ./deploy_studio_plane_import.csv
+```
+
+Undo preview:
+
+```bash
+npm run import:plane -- ./deploy_studio_plane_import.csv --undo
+```
+
+Confirmed undo:
+
+```bash
+npm run import:plane -- ./deploy_studio_plane_import.csv --undo --confirm
+```
+
+The importer lives in `tools/plane-csv-importer/`. It supports `Title`, `Description`, `Priority`, and best-effort labels. Fields such as `State`, `Assignee`, `Module`, `Epic`, `Estimate`, and `Due Date` are currently logged and skipped.
+
 ## Troubleshooting
 
 Check containers:
@@ -120,12 +187,14 @@ Run the health check:
 
 ```bash
 curl -I https://plane.intelligensi.ai
+curl -I https://uploads.intelligensi.ai/minio/health/live
 ```
 
 Common issues:
 
 - DNS is not pointing at the VM.
 - Cloudflare is proxying traffic before the first certificate is issued.
+- `uploads.intelligensi.ai` is missing or not included on the Let's Encrypt certificate.
 - Ports `80` and `443` are not open in the GCE firewall.
 - The VM service account does not have permission to upload backups to the selected GCS bucket.
 
@@ -150,6 +219,6 @@ Common issues:
 
 - The VM runs Ubuntu 22.04 LTS or 24.04 LTS.
 - The authenticated GCP project is the primary Intelligensi.ai project.
-- The public hostname is `plane.intelligensi.ai`.
+- The public hostnames are `plane.intelligensi.ai` and `uploads.intelligensi.ai`.
 - DNS is managed in Cloudflare.
 - The initial admin account is created through Plane's first-run onboarding flow.

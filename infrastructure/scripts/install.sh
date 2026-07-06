@@ -3,6 +3,7 @@ set -Eeuo pipefail
 
 APP_NAME="Intelligensi.OS"
 DOMAIN="${DOMAIN:-plane.intelligensi.ai}"
+UPLOADS_DOMAIN="${UPLOADS_DOMAIN:-uploads.intelligensi.ai}"
 ADMIN_EMAIL="${ADMIN_EMAIL:-develop@intelligensi.ai}"
 INSTALL_DIR="${INSTALL_DIR:-/opt/intelligensi-os}"
 REPO_URL="${REPO_URL:-https://github.com/intelligensi-ai/intelligensi-os.git}"
@@ -86,11 +87,13 @@ create_environment() {
   chmod 0600 "${ENV_FILE}"
 
   replace_or_add APP_DOMAIN "${DOMAIN}" "${ENV_FILE}"
+  replace_or_add UPLOADS_DOMAIN "${UPLOADS_DOMAIN}" "${ENV_FILE}"
   replace_or_add DOMAIN_NAME "${DOMAIN}" "${ENV_FILE}"
   replace_or_add APP_PROTOCOL "https" "${ENV_FILE}"
   replace_or_add WEB_URL "https://${DOMAIN}" "${ENV_FILE}"
   replace_or_add CORS_ALLOWED_ORIGINS "https://${DOMAIN}" "${ENV_FILE}"
-  replace_or_add AWS_S3_ENDPOINT_URL "https://${DOMAIN}" "${ENV_FILE}"
+  replace_or_add AWS_S3_ENDPOINT_URL "https://${UPLOADS_DOMAIN}" "${ENV_FILE}"
+  replace_or_add FILE_SIZE_LIMIT "26214400" "${ENV_FILE}"
   replace_or_add PLANE_IMAGE_SOURCE "makeplane/plane-aio-community" "${ENV_FILE}"
   replace_or_add PLANE_IMAGE_LOCAL "intelligensi-os/plane-aio-community" "${ENV_FILE}"
   replace_or_add DATA_DIR "${DATA_DIR}" "${ENV_FILE}"
@@ -142,7 +145,7 @@ configure_nginx() {
 server {
     listen 80;
     listen [::]:80;
-    server_name ${DOMAIN};
+    server_name ${DOMAIN} ${UPLOADS_DOMAIN};
 
     location /.well-known/acme-challenge/ {
         root /var/www/certbot;
@@ -168,25 +171,29 @@ NGINX
 }
 
 enable_https() {
-  log "Requesting Let's Encrypt certificate for ${DOMAIN}"
-  if certbot certificates 2>/dev/null | grep -q "Certificate Name: ${DOMAIN}"; then
-    certbot renew --quiet
-  else
-    certbot --nginx -d "${DOMAIN}" --non-interactive --agree-tos -m "${ADMIN_EMAIL}" --redirect
-  fi
+  log "Requesting Let's Encrypt certificate for ${DOMAIN} and ${UPLOADS_DOMAIN}"
+  certbot --nginx \
+    --cert-name "${DOMAIN}" \
+    -d "${DOMAIN}" \
+    -d "${UPLOADS_DOMAIN}" \
+    --expand \
+    --non-interactive \
+    --agree-tos \
+    -m "${ADMIN_EMAIL}" \
+    --redirect
 }
 
 install_final_nginx() {
   log "Installing final HTTPS Nginx reverse proxy"
   local temp_conf="/etc/nginx/sites-available/intelligensi-os"
-  local plane_host_port s3_bucket_name
+  local plane_host_port uploads_domain
   plane_host_port="$(grep '^PLANE_HOST_PORT=' "${ENV_FILE}" | cut -d= -f2)"
-  s3_bucket_name="$(grep '^AWS_S3_BUCKET_NAME=' "${ENV_FILE}" | cut -d= -f2)"
+  uploads_domain="$(grep '^UPLOADS_DOMAIN=' "${ENV_FILE}" | cut -d= -f2)"
 
   sed \
     -e "s|__DOMAIN__|${DOMAIN}|g" \
     -e "s|__PLANE_HOST_PORT__|${plane_host_port}|g" \
-    -e "s|__S3_BUCKET_NAME__|${s3_bucket_name}|g" \
+    -e "s|__UPLOADS_DOMAIN__|${uploads_domain}|g" \
     "${INSTALL_DIR}/infrastructure/nginx/intelligensi-os.conf.template" > "${temp_conf}"
 
   nginx -t
@@ -208,6 +215,7 @@ verify_health() {
   sleep 10
   docker compose --env-file "${ENV_FILE}" -f "${COMPOSE_DIR}/docker-compose.yml" ps
   curl -fsSIL "https://${DOMAIN}" >/dev/null
+  curl -fsSIL "https://${UPLOADS_DOMAIN}/minio/health/live" >/dev/null
 }
 
 main() {
@@ -224,6 +232,7 @@ main() {
 
   log "Deployment complete"
   printf '\nFirst login URL: https://%s\n' "${DOMAIN}"
+  printf 'Uploads endpoint: https://%s\n' "${UPLOADS_DOMAIN}"
   printf 'Administrator setup: open the URL and create the first Plane workspace/admin account.\n'
   printf 'Repository path: %s\n' "${INSTALL_DIR}"
 }

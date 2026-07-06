@@ -7,6 +7,10 @@ data/
 backups/
 scripts/intelligensi-os/
 
+# Node tooling
+node_modules/
+dist/
+
 # Local editor state
 .idea/
 .vscode/

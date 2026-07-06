@@ -6,6 +6,7 @@
 - Firewall allows TCP `80` and `443`.
 - Cloudflare DNS controls `intelligensi.ai`.
 - `plane.intelligensi.ai` points to the VM external IP.
+- `uploads.intelligensi.ai` points to the same VM external IP.
 - DNS-only mode is recommended for first certificate issuance.
 
 ## One-Command Install
@@ -41,7 +42,9 @@ The primary configuration file is:
 Important values:
 
 - `APP_DOMAIN=plane.intelligensi.ai`
+- `UPLOADS_DOMAIN=uploads.intelligensi.ai`
 - `WEB_URL=https://plane.intelligensi.ai`
+- `AWS_S3_ENDPOINT_URL=https://uploads.intelligensi.ai`
 - `POSTGRES_PASSWORD`
 - `RABBITMQ_PASSWORD`
 - `SECRET_KEY`
@@ -71,7 +74,11 @@ Type: A
 Name: plane
 Value: <GCE external IP>
 Proxy: DNS only for initial certificate issuance
+
+Type: A
+Name: uploads
+Value: <GCE external IP>
+Proxy: DNS only for initial certificate issuance
 ```
 
 After the certificate is active, Cloudflare may be switched to proxied mode with SSL/TLS set to Full strict.
-

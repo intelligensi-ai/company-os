@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Plane CSV Importer</title>
+    <link rel="stylesheet" href="styles.css">
+  </head>
+  <body>
+    <main class="app-shell">
+      <section class="toolbar">
+        <div>
+          <h1>Plane CSV Importer</h1>
+          <p>Upload a CSV backlog and create, preview, check, or undo Plane issues.</p>
+        </div>
+        <div class="status" id="tokenStatus">Checking config...</div>
+      </section>
+
+      <section class="layout">
+        <form id="importForm" class="panel">
+          <label class="field">
+            <span>Plane URL</span>
+            <input id="baseUrl" name="baseUrl" type="url" required>
+          </label>
+
+          <label class="field">
+            <span>Workspace slug</span>
+            <input id="workspaceSlug" name="workspaceSlug" type="text" required>
+          </label>
+
+          <label class="field">
+            <span>Project ID or identifier</span>
+            <select id="projectSelect" aria-label="Available projects">
+              <option value="">Loading projects...</option>
+            </select>
+            <input id="projectRef" name="projectRef" type="text" required>
+          </label>
+
+          <fieldset class="mode-group">
+            <legend>Mode</legend>
+            <label><input type="radio" name="mode" value="dry-run" checked> Dry run</label>
+            <label><input type="radio" name="mode" value="check"> Check API</label>
+            <label><input type="radio" name="mode" value="import"> Import</label>
+            <label><input type="radio" name="mode" value="undo-preview"> Undo preview</label>
+            <label><input type="radio" name="mode" value="undo-confirm"> Undo confirmed</label>
+          </fieldset>
+
+          <label id="dropZone" class="drop-zone">
+            <input id="csv" name="csv" type="file" accept=".csv,text/csv" required>
+            <span class="drop-title">Drop CSV here</span>
+            <span class="drop-subtitle" id="fileName">or click to choose a file</span>
+          </label>
+
+          <button id="submitButton" type="submit">Run importer</button>
+        </form>
+
+        <section class="panel output-panel">
+          <div class="summary-grid" id="summary">
+            <div><span>Rows</span><strong>-</strong></div>
+            <div><span>Created</span><strong>-</strong></div>
+            <div><span>Deleted</span><strong>-</strong></div>
+            <div><span>Skipped</span><strong>-</strong></div>
+            <div><span>Failed</span><strong>-</strong></div>
+          </div>
+          <pre id="logOutput">No run yet.</pre>
+        </section>
+      </section>
+    </main>
+
+    <script src="app.js" type="module"></script>
+  </body>
+</html>
