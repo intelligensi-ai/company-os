@@ -43,6 +43,10 @@ function isHiddenProject(project: {
     .some((value) => hiddenProjectRefs.has(String(value).trim().toLowerCase()));
 }
 
+app.get("/healthz", (_request, response) => {
+  response.json({ ok: true });
+});
+
 app.use((request, response, next) => {
   const username = process.env.PLANE_IMPORTER_BASIC_AUTH_USERNAME;
   const password = process.env.PLANE_IMPORTER_BASIC_AUTH_PASSWORD;
