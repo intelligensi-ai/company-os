@@ -26,6 +26,12 @@ random_hex() {
   openssl rand -hex "${1:-32}"
 }
 
+env_value() {
+  local key="$1"
+  local file="$2"
+  grep "^${key}=" "$file" 2>/dev/null | tail -n1 | cut -d= -f2- || true
+}
+
 replace_or_add() {
   local key="$1"
   local value="$2"
@@ -98,6 +104,16 @@ create_environment() {
   replace_or_add PLANE_IMAGE_LOCAL "intelligensi-os/plane-aio-community" "${ENV_FILE}"
   replace_or_add DATA_DIR "${DATA_DIR}" "${ENV_FILE}"
   replace_or_add CERT_EMAIL "${ADMIN_EMAIL}" "${ENV_FILE}"
+  replace_or_add PLANE_IMPORTER_HOST_PORT "4177" "${ENV_FILE}"
+  replace_or_add PLANE_BASE_URL "https://${DOMAIN}" "${ENV_FILE}"
+
+  if [ -z "$(env_value PLANE_IMPORTER_BASIC_AUTH_USERNAME "${ENV_FILE}")" ]; then
+    replace_or_add PLANE_IMPORTER_BASIC_AUTH_USERNAME "admin" "${ENV_FILE}"
+  fi
+
+  if [ -z "$(env_value PLANE_IMPORTER_BASIC_AUTH_PASSWORD "${ENV_FILE}")" ] || [ "$(env_value PLANE_IMPORTER_BASIC_AUTH_PASSWORD "${ENV_FILE}")" = "change-this-importer-password" ]; then
+    replace_or_add PLANE_IMPORTER_BASIC_AUTH_PASSWORD "$(random_hex 18)" "${ENV_FILE}"
+  fi
 
   if [ "${env_created}" -eq 1 ]; then
     local postgres_password rabbitmq_password minio_access_key minio_secret_key secret_key live_secret
@@ -186,13 +202,15 @@ enable_https() {
 install_final_nginx() {
   log "Installing final HTTPS Nginx reverse proxy"
   local temp_conf="/etc/nginx/sites-available/intelligensi-os"
-  local plane_host_port uploads_domain
+  local plane_host_port plane_importer_host_port uploads_domain
   plane_host_port="$(grep '^PLANE_HOST_PORT=' "${ENV_FILE}" | cut -d= -f2)"
+  plane_importer_host_port="$(grep '^PLANE_IMPORTER_HOST_PORT=' "${ENV_FILE}" | cut -d= -f2)"
   uploads_domain="$(grep '^UPLOADS_DOMAIN=' "${ENV_FILE}" | cut -d= -f2)"
 
   sed \
     -e "s|__DOMAIN__|${DOMAIN}|g" \
     -e "s|__PLANE_HOST_PORT__|${plane_host_port}|g" \
+    -e "s|__PLANE_IMPORTER_HOST_PORT__|${plane_importer_host_port}|g" \
     -e "s|__UPLOADS_DOMAIN__|${uploads_domain}|g" \
     "${INSTALL_DIR}/infrastructure/nginx/intelligensi-os.conf.template" > "${temp_conf}"
 
@@ -215,6 +233,7 @@ verify_health() {
   sleep 10
   docker compose --env-file "${ENV_FILE}" -f "${COMPOSE_DIR}/docker-compose.yml" ps
   curl -fsSIL "https://${DOMAIN}" >/dev/null
+  curl -fsSIL "https://${DOMAIN}/csv-import/" >/dev/null || true
   curl -fsSIL "https://${UPLOADS_DOMAIN}/minio/health/live" >/dev/null
 }
 
@@ -232,6 +251,9 @@ main() {
 
   log "Deployment complete"
   printf '\nFirst login URL: https://%s\n' "${DOMAIN}"
+  printf 'CSV importer URL: https://%s/csv-import/\n' "${DOMAIN}"
+  printf 'CSV importer username: %s\n' "$(env_value PLANE_IMPORTER_BASIC_AUTH_USERNAME "${ENV_FILE}")"
+  printf 'CSV importer password is stored in: %s\n' "${ENV_FILE}"
   printf 'Uploads endpoint: https://%s\n' "${UPLOADS_DOMAIN}"
   printf 'Administrator setup: open the URL and create the first Plane workspace/admin account.\n'
   printf 'Repository path: %s\n' "${INSTALL_DIR}"

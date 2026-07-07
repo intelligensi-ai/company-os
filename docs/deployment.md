@@ -52,8 +52,31 @@ Important values:
 - `AWS_ACCESS_KEY_ID`
 - `AWS_SECRET_ACCESS_KEY`
 - `DATA_DIR=/opt/intelligensi-os/data`
+- `PLANE_IMPORTER_BASIC_AUTH_USERNAME`
+- `PLANE_IMPORTER_BASIC_AUTH_PASSWORD`
+- `PLANE_API_TOKEN`
+- `PLANE_WORKSPACE_SLUG`
+- `PLANE_PROJECT_ID`
 
 Do not commit the generated `.env` file.
+
+## CSV Importer
+
+The Plane CSV importer is available at:
+
+```text
+https://plane.intelligensi.ai/csv-import/
+```
+
+The installer and updater generate Basic Auth credentials if missing. Read the username from `PLANE_IMPORTER_BASIC_AUTH_USERNAME`; read or rotate the password in `PLANE_IMPORTER_BASIC_AUTH_PASSWORD`.
+
+Before importing, set `PLANE_API_TOKEN`, `PLANE_WORKSPACE_SLUG`, and `PLANE_PROJECT_ID` in `/opt/intelligensi-os/infrastructure/docker/.env`, then run:
+
+```bash
+cd /opt/intelligensi-os/infrastructure/docker
+sudo docker compose --env-file .env up -d --build plane-csv-importer
+sudo systemctl reload nginx
+```
 
 ## Google Cloud
 

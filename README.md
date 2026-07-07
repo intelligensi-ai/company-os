@@ -165,6 +165,14 @@ npm run import:plane -- ./deploy_studio_plane_import.csv --undo --confirm
 
 The importer lives in `tools/plane-csv-importer/`. It supports `Title`, `Description`, `Priority`, and best-effort labels. Fields such as `State`, `Assignee`, `Module`, `Epic`, `Estimate`, and `Due Date` are currently logged and skipped.
 
+The deployment also exposes the importer at:
+
+```text
+https://plane.intelligensi.ai/csv-import/
+```
+
+That page is protected with Basic Auth from `PLANE_IMPORTER_BASIC_AUTH_USERNAME` and `PLANE_IMPORTER_BASIC_AUTH_PASSWORD` in `/opt/intelligensi-os/infrastructure/docker/.env`. The importer uses `tools/plane-csv-importer/src/import-plane-csv.ts` on the server side, so `PLANE_API_TOKEN`, `PLANE_WORKSPACE_SLUG`, and `PLANE_PROJECT_ID` must be configured in the same env file before running a real import.
+
 ## Troubleshooting
 
 Check containers:
