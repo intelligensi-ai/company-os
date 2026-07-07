@@ -31,6 +31,17 @@ const upload = multer({
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const publicDir = path.resolve(__dirname, "../../../../tools/plane-csv-importer/public");
+const hiddenProjectRefs = new Set(["personaljo"]);
+
+function isHiddenProject(project: {
+  identifier?: string;
+  name?: string;
+  slug?: string;
+}): boolean {
+  return [project.identifier, project.name, project.slug]
+    .filter(Boolean)
+    .some((value) => hiddenProjectRefs.has(String(value).trim().toLowerCase()));
+}
 
 app.use((request, response, next) => {
   const username = process.env.PLANE_IMPORTER_BASIC_AUTH_USERNAME;
@@ -111,12 +122,14 @@ app.get("/api/projects", async (request, response) => {
     });
 
     response.json({
-      projects: projects.map((project) => ({
-        id: project.id,
-        identifier: project.identifier,
-        name: project.name,
-        slug: project.slug,
-      })),
+      projects: projects
+        .filter((project) => !isHiddenProject(project))
+        .map((project) => ({
+          id: project.id,
+          identifier: project.identifier,
+          name: project.name,
+          slug: project.slug,
+        })),
     });
   } catch (error) {
     response.status(500).json({
