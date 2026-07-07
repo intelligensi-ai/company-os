@@ -53,8 +53,8 @@ if [ -d .git ]; then
   git pull --ff-only
 fi
 
-echo "Pulling container images"
-docker compose --env-file "${ENV_FILE}" -f "${COMPOSE_DIR}/docker-compose.yml" pull
+echo "Pulling public container images"
+docker compose --env-file "${ENV_FILE}" -f "${COMPOSE_DIR}/docker-compose.yml" pull postgres valkey rabbitmq minio minio-init
 
 echo "Applying update"
 docker compose --env-file "${ENV_FILE}" -f "${COMPOSE_DIR}/docker-compose.yml" up -d --build
